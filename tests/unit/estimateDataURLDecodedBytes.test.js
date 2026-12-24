@@ -9,7 +9,7 @@ describe('estimateDataURLDecodedBytes', () => {
 
   it('should follow the protocol case rules of the decoder', () => {
     ['DATA:', 'DaTa:'].forEach((scheme) => {
-      assert.strictEqual(estimateDataURLDecodedBytes(scheme + 'text/plain,payload'), 0);
+      assert.strictEqual(estimateDataURLDecodedBytes(scheme + 'text/plain,payload'), 7);
     });
     assert.strictEqual(estimateDataURLDecodedBytes('data:text/plain,payload'), 7);
   });

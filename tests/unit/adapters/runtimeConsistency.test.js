@@ -2,6 +2,7 @@ import { describe, it } from 'vitest';
 import assert from 'assert';
 import { runModuleInChildProcess } from '../../setup/runModuleInChildProcess.js';
 import axios from '../../../index.js';
+import estimateDataURLDecodedBytes from '../../../lib/helpers/estimateDataURLDecodedBytes.js';
 
 describe('runtime option consistency', function () {
   it('uses own absolute URL defaults', async function () {
@@ -61,6 +62,57 @@ describe('runtime option consistency', function () {
       delete Object.prototype.allowAbsoluteUrls;
     }
   });
+
+  [
+    'data:',
+    'DATA:',
+    'DaTa:',
+    ' \tDATA:',
+    'd\na\rt\ta:',
+    'data://',
+    'DATA://',
+    'DaTa://',
+    ' \tDATA://',
+    'd\na\rt\ta://',
+  ].forEach(function (scheme) {
+    it.skipIf(typeof fetch !== 'function' || typeof Response !== 'function')(
+      'checks the size of ' + JSON.stringify(scheme) + ' URLs before fetch',
+      async function () {
+        var calls = 0;
+        var fetch = function () {
+          calls++;
+          return Promise.resolve(new Response('unexpected'));
+        };
+        await assert.rejects(
+          axios.get(scheme + 'text/plain,' + 'a'.repeat(64), {
+            adapter: 'fetch',
+            maxContentLength: 16,
+            env: { fetch: fetch },
+          }),
+          function (error) {
+            return error.code === 'ERR_BAD_RESPONSE';
+          }
+        );
+        assert.strictEqual(calls, 0);
+      }
+    );
+  });
+
+  it('estimates case-variant data URL payloads consistently', function () {
+    assert.strictEqual(estimateDataURLDecodedBytes('DATA:text/plain;base64,YWJjZA=='), 4);
+    assert.strictEqual(estimateDataURLDecodedBytes('DaTa:text/plain,%41%42'), 2);
+  });
+
+  it.skipIf(typeof fetch !== 'function')(
+    'retains a permitted case-variant data response',
+    async function () {
+      var response = await axios.get('DATA:text/plain,ok', {
+        adapter: 'fetch',
+        maxContentLength: 2,
+      });
+      assert.strictEqual(response.data, 'ok');
+    }
+  );
 
   [0.5, 1, 1.5].forEach(function (rate) {
     it('services a timer after the leading byte at a rate of ' + rate, function () {
